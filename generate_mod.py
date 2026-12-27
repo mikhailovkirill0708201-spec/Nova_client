@@ -1884,7 +1884,7 @@ import net.minecraft.registry.tag.FluidTags;
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.fluid.FluidTags;
+
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
