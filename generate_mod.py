@@ -1538,6 +1538,459 @@ public class BlockESP extends Module {
     }
 }
 """
+FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+public class KillAura extends Module {
+    private static final double RANGE = 4.5;
+
+    public KillAura() {
+        super("KillAura", Category.COMBAT);
+    }
+
+    @Override
+    public void onTick(MinecraftClient client) {
+        if (client.player == null || client.world == null || client.interactionManager == null) return;
+
+        Box box = client.player.getBoundingBox().expand(RANGE);
+        LivingEntity target = null;
+        double bestDistSq = RANGE * RANGE;
+
+        for (Entity e : client.world.getOtherEntities(client.player, box)) {
+            if (!(e instanceof LivingEntity living)) continue;
+            if (living == client.player) continue;
+            if (living instanceof ArmorStandEntity) continue;
+            if (living.isInvisible()) continue;
+            if (!living.isAlive()) continue;
+            if (living.getHealth() <= 0.0f) continue;
+            if (!(living instanceof HostileEntity || living instanceof PlayerEntity)) continue;
+
+            double distSq = living.squaredDistanceTo(client.player);
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                target = living;
+            }
+        }
+
+        if (target == null) return;
+
+        // Центр хитбокса цели
+        Vec3d targetCenter = target.getBoundingBox().getCenter();
+        Vec3d eyePos = client.player.getEyePos();
+
+        double dx = targetCenter.x - eyePos.x;
+        double dy = targetCenter.y - eyePos.y;
+        double dz = targetCenter.z - eyePos.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+
+        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
+
+        // Плавный поворот
+        float curYaw = client.player.getYaw();
+        float curPitch = client.player.getPitch();
+        float yawDelta = MathHelper.wrapDegrees(targetYaw - curYaw);
+        float pitchDelta = targetPitch - curPitch;
+        client.player.setYaw(curYaw + yawDelta * 0.6f);
+        client.player.setPitch(MathHelper.clamp(curPitch + pitchDelta * 0.6f, -90.0f, 90.0f));
+
+        // Атака с проверкой кулдауна
+        if (client.player.getAttackCooldownProgress(0.5f) >= 0.9f) {
+            client.interactionManager.attackEntity(client.player, target);
+            client.player.swingHand(Hand.MAIN_HAND);
+        }
+    }
+}
+"""
+FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+public class AutoDodge extends Module {
+    private static final double RANGE = 4.0;
+    private static final int COOLDOWN_TICKS = 12;
+
+    private int cooldown = 0;
+
+    public AutoDodge() {
+        super("AutoDodge", Category.COMBAT);
+    }
+
+    @Override
+    public void onDisable() {
+        cooldown = 0;
+    }
+
+    @Override
+    public void onTick(MinecraftClient client) {
+        if (client.player == null || client.world == null) return;
+
+        if (cooldown > 0) {
+            cooldown--;
+            return;
+        }
+
+        Box box = client.player.getBoundingBox().expand(RANGE);
+        Entity threat = null;
+        double bestDistSq = RANGE * RANGE;
+
+        for (Entity e : client.world.getOtherEntities(client.player, box)) {
+            if (e instanceof HostileEntity) {
+                double d = e.squaredDistanceTo(client.player);
+                if (d < bestDistSq) {
+                    bestDistSq = d;
+                    threat = e;
+                }
+            } else if (e instanceof ProjectileEntity proj) {
+                // Только чужие снаряды (не выпущенные самим игроком)
+                if (proj.getOwner() == client.player) continue;
+                double d = e.squaredDistanceTo(client.player);
+                if (d < bestDistSq) {
+                    bestDistSq = d;
+                    threat = e;
+                }
+            }
+        }
+
+        if (threat == null) return;
+
+        // Направление от игрока к угрозе (в горизонтальной плоскости)
+        Vec3d toThreat = threat.getPos().subtract(client.player.getPos());
+        toThreat = new Vec3d(toThreat.x, 0.0, toThreat.z);
+        if (toThreat.lengthSquared() < 0.0001) return;
+        toThreat = toThreat.normalize();
+
+        // Перпендикуляр — уходим вбок от линии атаки
+        Vec3d dodgeVec = new Vec3d(-toThreat.z, 0.0, toThreat.x);
+
+        double vy = Math.max(client.player.getVelocity().y, 0.2);
+        client.player.setVelocity(dodgeVec.x * 1.1, vy, dodgeVec.z * 1.1);
+        client.player.velocityModified = true;
+
+        cooldown = COOLDOWN_TICKS;
+    }
+}
+"""
+1. FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+package com.novaclient.module.modules;
+
+import com.mojang.blaze3d.buffers.BuiltBuffer;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.module.settings.BooleanSetting;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.ShaderProgramKeys;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.Tessellator;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
+
+public class BlockESP extends Module {
+    private static final int RADIUS = 16;
+
+    private final BooleanSetting diamond = new BooleanSetting("Diamonds", true);
+    private final BooleanSetting netherite = new BooleanSetting("Netherite", false);
+    private final BooleanSetting emerald = new BooleanSetting("Emeralds", false);
+    private final BooleanSetting gold = new BooleanSetting("Gold", false);
+
+    public BlockESP() {
+        super("BlockESP", Category.RENDER);
+        addSetting(diamond);
+        addSetting(netherite);
+        addSetting(emerald);
+        addSetting(gold);
+
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+            if (!enabled) return;
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.player == null || client.world == null) return;
+
+            MatrixStack matrices = context.matrixStack();
+            if (matrices == null) return;
+
+            Vec3d camPos = context.camera().getPos();
+            BlockPos playerPos = client.player.getBlockPos();
+
+            Matrix4f matrix = matrices.peek().getPositionMatrix();
+
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableCull();
+            RenderSystem.disableDepthTest();
+            RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+
+            BufferBuilder buffer = Tessellator.getInstance().begin(
+                    VertexFormat.DrawMode.DEBUG_LINES,
+                    VertexFormats.POSITION_COLOR
+            );
+
+            boolean hasVerts = false;
+
+            for (int x = -RADIUS; x <= RADIUS; x++) {
+                for (int y = -RADIUS; y <= RADIUS; y++) {
+                    for (int z = -RADIUS; z <= RADIUS; z++) {
+                        BlockPos pos = playerPos.add(x, y, z);
+                        Block block = client.world.getBlockState(pos).getBlock();
+
+                        int color = -1;
+                        if ((block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) && diamond.value) {
+                            color = 0xFF00FFFF;
+                        } else if (block == Blocks.ANCIENT_DEBRIS && netherite.value) {
+                            color = 0xFFCC6600;
+                        } else if ((block == Blocks.EMERALD_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE) && emerald.value) {
+                            color = 0xFF00FF00;
+                        } else if ((block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE) && gold.value) {
+                            color = 0xFFFFFF00;
+                        }
+
+                        if (color == -1) continue;
+
+                        double x1 = pos.getX() - camPos.x;
+                        double y1 = pos.getY() - camPos.y;
+                        double z1 = pos.getZ() - camPos.z;
+                        double x2 = x1 + 1.0;
+                        double y2 = y1 + 1.0;
+                        double z2 = z1 + 1.0;
+
+                        int r = (color >> 16) & 0xFF;
+                        int g = (color >> 8) & 0xFF;
+                        int b = color & 0xFF;
+                        int a = 255;
+
+                        addBoxLines(buffer, matrix, x1, y1, z1, x2, y2, z2, r, g, b, a);
+                        hasVerts = true;
+                    }
+                }
+            }
+
+            if (hasVerts) {
+                BuiltBuffer built = buffer.end();
+                BufferRenderer.drawWithGlobalProgram(built);
+            }
+
+            RenderSystem.enableDepthTest();
+            RenderSystem.enableCull();
+            RenderSystem.disableBlend();
+        });
+    }
+
+    private void addBoxLines(BufferBuilder buffer, Matrix4f matrix,
+                             double x1, double y1, double z1,
+                             double x2, double y2, double z2,
+                             int r, int g, int b, int a) {
+        // Нижнее основание
+        line(buffer, matrix, x1, y1, z1, x2, y1, z1, r, g, b, a);
+        line(buffer, matrix, x2, y1, z1, x2, y1, z2, r, g, b, a);
+        line(buffer, matrix, x2, y1, z2, x1, y1, z2, r, g, b, a);
+        line(buffer, matrix, x1, y1, z2, x1, y1, z1, r, g, b, a);
+
+        // Верхнее основание
+        line(buffer, matrix, x1, y2, z1, x2, y2, z1, r, g, b, a);
+        line(buffer, matrix, x2, y2, z1, x2, y2, z2, r, g, b, a);
+        line(buffer, matrix, x2, y2, z2, x1, y2, z2, r, g, b, a);
+        line(buffer, matrix, x1, y2, z2, x1, y2, z1, r, g, b, a);
+
+        // Вертикальные рёбра
+        line(buffer, matrix, x1, y1, z1, x1, y2, z1, r, g, b, a);
+        line(buffer, matrix, x2, y1, z1, x2, y2, z1, r, g, b, a);
+        line(buffer, matrix, x2, y1, z2, x2, y2, z2, r, g, b, a);
+        line(buffer, matrix, x1, y1, z2, x1, y2, z2, r, g, b, a);
+    }
+
+    private void line(BufferBuilder buffer, Matrix4f matrix,
+                      double x1, double y1, double z1,
+                      double x2, double y2, double z2,
+                      int r, int g, int b, int a) {
+        buffer.vertex(matrix, (float) x1, (float) y1, (float) z1)
+                .color(r, g, b, a);
+        buffer.vertex(matrix, (float) x2, (float) y2, (float) z2)
+                .color(r, g, b, a);
+    }
+}
+"""
+FILES["src/main/java/com/novaclient/module/modules/AutoEat.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.component.DataComponentTypes;
+
+public class AutoEat extends Module {
+    public AutoEat() {
+        super("AutoEat", Category.PLAYER);
+    }
+
+    @Override
+    public void onTick(MinecraftClient client) {
+        if (client.player == null) return;
+
+        int food = client.player.getHungerManager().getFoodLevel();
+
+        if (food <= 14) {
+            for (int i = 0; i < 9; i++) {
+                var stack = client.player.getInventory().getStack(i);
+                if (!stack.isEmpty() && stack.contains(DataComponentTypes.FOOD)) {
+                    client.player.getInventory().selectedSlot = i;
+                    client.options.useKey.setPressed(true);
+                    return;
+                }
+            }
+        } else {
+            client.options.useKey.setPressed(false);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        MinecraftClient.getInstance().options.useKey.setPressed(false);
+    }
+}
+"""
+FILES["src/main/java/com/novaclient/module/modules/Jesus.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.fluid.FluidTags;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+
+public class Jesus extends Module {
+    public Jesus() {
+        super("Jesus", Category.MOVEMENT);
+    }
+
+    @Override
+    public void onTick(MinecraftClient client) {
+        if (client.player == null || client.world == null) return;
+
+        var player = client.player;
+        Vec3d vel = player.getVelocity();
+
+        boolean inWater = player.isTouchingWater();
+        boolean inLava = player.isInLava();
+
+        if (inWater || inLava) {
+            // Шифт — позволяем нырять
+            if (player.isSneaking()) return;
+
+            double fluidHeight;
+            if (inWater) {
+                fluidHeight = player.getFluidHeight(FluidTags.WATER);
+            } else {
+                fluidHeight = player.getFluidHeight(FluidTags.LAVA);
+            }
+
+            if (fluidHeight < 0.8) {
+                // Мы у поверхности — стоим как на твёрдом полу
+                player.setVelocity(vel.x, 0.0, vel.z);
+                player.setOnGround(true);
+            } else {
+                // В глубине — плавно выталкиваем вверх
+                player.setVelocity(vel.x, 0.12, vel.z);
+            }
+
+            player.velocityModified = true;
+            player.fallDistance = 0.0f;
+            return;
+        }
+
+        // Игрок прямо над жидкостью (но ещё не касается) — гасим падение
+        BlockPos below = player.getBlockPos().down();
+        if (!client.world.getBlockState(below).getFluidState().isEmpty()) {
+            player.setOnGround(true);
+            if (vel.y < 0) {
+                player.setVelocity(vel.x, 0.0, vel.z);
+                player.velocityModified = true;
+            }
+            player.fallDistance = 0.0f;
+        }
+    }
+}
+"""
+FILES["src/main/java/com/novaclient/module/ModuleManager.java"] = """\
+package com.novaclient.module;
+
+import com.novaclient.module.modules.*;
+import net.minecraft.client.MinecraftClient;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ModuleManager {
+    public static final List<Module> MODULES = new ArrayList<>();
+
+    public void init() {
+        // Combat
+        MODULES.add(new KillAura());
+        MODULES.add(new AutoDodge());
+
+        // Movement
+        MODULES.add(new Flight());
+        MODULES.add(new Speed());
+        MODULES.add(new Spider());
+        MODULES.add(new Jesus());
+
+        // Player
+        MODULES.add(new AutoTotem());
+        MODULES.add(new AutoEat());
+
+        // Render
+        MODULES.add(new ArmorAlert());
+        MODULES.add(new BlockESP());
+    }
+
+    public void onTick() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        for (Module module : MODULES) {
+            if (module.enabled) {
+                module.onTick(client);
+            }
+        }
+    }
+
+    public static List<Module> getByCategory(Category category) {
+        List<Module> list = new ArrayList<>();
+        for (Module m : MODULES) {
+            if (m.category == category) list.add(m);
+        }
+        return list;
+    }
+}
+"""
+
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
