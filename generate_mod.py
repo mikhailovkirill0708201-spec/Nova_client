@@ -1879,6 +1879,7 @@ public class AutoEat extends Module {
 """
 FILES["src/main/java/com/novaclient/module/modules/Jesus.java"] = """\
 package com.novaclient.module.modules;
+import net.minecraft.registry.tag.FluidTags;
 
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
