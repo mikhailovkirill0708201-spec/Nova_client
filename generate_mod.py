@@ -1696,7 +1696,7 @@ public class AutoDodge extends Module {
 FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
 package com.novaclient.module.modules;
 
-import com.mojang.blaze3d.buffers.BuiltBuffer;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
