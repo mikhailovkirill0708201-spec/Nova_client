@@ -2014,7 +2014,7 @@ public class AutoEat extends Module {
             if (client.player == null || client.world == null || client.options == null) {
                 return;
             }
-            if !this.enabled
+           if (!this.enabled) {
                 if (isEating) {
                     client.options.useKey.setPressed(false);
                     isEating = false;
