@@ -2014,7 +2014,7 @@ public class AutoEat extends Module {
             if (client.player == null || client.world == null || client.options == null) {
                 return;
             }
-            if (!this.isEnabled()) {
+            if !this.enabled
                 if (isEating) {
                     client.options.useKey.setPressed(false);
                     isEating = false;
@@ -2069,7 +2069,7 @@ public class AutoDodge extends Module {
     public AutoDodge() {
         super("AutoDodge", Category.COMBAT);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (!this.isEnabled() || client.player == null || client.world == null) {
+            if !this.enabled || client.player == null || client.world == null) {
                 return;
             }
             if (cooldown >= 1) {
@@ -2140,7 +2140,7 @@ public class BlockESP extends Module {
         super("BlockESP", Category.RENDER);
         WorldRenderEvents.LAST.register(context -> {
             MinecraftClient client = MinecraftClient.getInstance();
-            if (!this.isEnabled() || client.player == null || client.world == null) {
+            if !this.enabled || client.player == null || client.world == null) {
                 return;
             }
             MatrixStack matrices = context.matrixStack();
