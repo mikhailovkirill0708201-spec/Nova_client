@@ -1693,7 +1693,9 @@ public class AutoDodge extends Module {
     }
 }
 """
-FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+FILES["src/main/java/com/novaclient/module/modules/BlockESP.java"] = """\
+
+
 package com.novaclient.module.modules;
 
 
