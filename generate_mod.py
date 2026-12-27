@@ -2042,7 +2042,7 @@ public class AutoEat extends Module {
         });
     }
 
-    @id86240433 (@Override)
+
     public void onDisable() {
         super.onDisable();
         isEating = false;
