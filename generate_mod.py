@@ -1996,7 +1996,103 @@ public class ModuleManager {
     }
 }
 """
+FILES["src/main/java/com/novaclient/module/modules/AutoEat.java"] = """\
+package com.novaclient.module.modules;
 
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.item.ItemStack;
+
+public class AutoEat extends Module {
+    private boolean isEating = false;
+
+    public AutoEat() {
+        super("AutoEat", Category.PLAYER);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.world == null || client.options == null) {
+                return;
+            }
+            if (!this.isEnabled()) {
+                if (isEating) {
+                    client.options.useKey.setPressed(false);
+                    isEating = false;
+                }
+                return;
+            }
+            if (client.player.getHungerManager().getFoodLevel()  {
+            if (!this.isEnabled() || client.player == null || client.world == null) {
+                return;
+            }
+            if (cooldown > 0) {
+                cooldown--;
+                return;
+            }
+            Entity threat = null;
+            double closestDist = 4.0;
+            for (Entity entity : client.world.getEntities()) {
+                if (entity == client.player || !entity.isAlive()) continue;
+                if (entity instanceof HostileEntity || entity instanceof PlayerEntity || entity instanceof ProjectileEntity) {
+                    double dist = client.player.distanceTo(entity);
+                    if (dist  {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (!this.isEnabled() || client.player == null || client.world == null) {
+                return;
+            }
+            MatrixStack matrices = context.matrixStack();
+            VertexConsumerProvider consumers = context.consumers();
+            if (matrices == null || consumers == null) {
+                return;
+            }
+            Vec3d cam = context.camera().getPos();
+            BlockPos center = client.player.getBlockPos();
+            int radius = 16;
+
+            matrices.push();
+            matrices.translate(-cam.x, -cam.y, -cam.z);
+            RenderSystem.disableDepthTest();
+
+            for (int x = -radius; x <= radius; x++) {
+                for (int y = -radius; y <= radius; y++) {
+                    for (int z = -radius; z <= radius; z++) {
+                        BlockPos pos = center.add(x, y, z);
+                        Block block = client.world.getBlockState(pos).getBlock();
+                        float r = -1f, g = 0f, b = 0f;
+
+                        if (block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) {
+                            r = 0.0f; g = 1.0f; b = 1.0f;
+                        } else if (block == Blocks.ANCIENT_DEBRIS) {
+                            r = 1.0f; g = 0.25f; b = 0.0f;
+                        } else if (block == Blocks.EMERALD_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE) {
+                            r = 0.0f; g = 1.0f; b = 0.2f;
+                        } else if (block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE) {
+                            r = 1.0f; g = 0.85f; b = 0.0f;
+                        }
+
+                        if (r >= 0f) {
+                            VertexRendering.drawBox(
+                                    matrices,
+                                    consumers.getBuffer(RenderLayer.getLines()),
+                                    pos.getX(), pos.getY(), pos.getZ(),
+                                    pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0,
+                                    r, g, b, 1.0f
+                            );
+                        }
+                    }
+                }
+            }
+
+            if (consumers instanceof VertexConsumerProvider.Immediate immediate) {
+                immediate.draw(RenderLayer
+                .getLines());
+            }
+            RenderSystem.enableDepthTest();
+            matrices.pop();
+        });
+    }
+}
+"""
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
