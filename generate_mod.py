@@ -1340,10 +1340,11 @@ public class KillAura extends Module {
         }
     }
 }
-"""
-package com.novaclient.module.modules;
+
 """
 FILES["src/main/java/com/novaclient/module/modules/AutoDodge.java"] = """\
+package com.novaclient.module.modules;
+
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
