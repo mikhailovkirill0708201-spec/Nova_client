@@ -1539,6 +1539,7 @@ public class BlockESP extends Module {
 }
 """
 FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+
 package com.novaclient.module.modules;
 
 import com.novaclient.module.Category;
