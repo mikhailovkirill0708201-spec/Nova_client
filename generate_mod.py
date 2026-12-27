@@ -897,7 +897,125 @@ def create_file(rel_path: str, content: str):
     path.write_text(content, encoding="utf-8")
     print(f"  [OK] {rel_path}")
 
+FILES["src/main/java/com/novaclient/module/modules/BlockESP.java"] = """\
+package com.novaclient.module.modules;
 
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.module.settings.BooleanSetting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
+
+public class BlockESP extends Module {
+    private final BooleanSetting diamond = new BooleanSetting("Diamonds", true);
+    private final BooleanSetting netherite = new BooleanSetting("Netherite", false);
+    private final BooleanSetting emerald = new BooleanSetting("Emeralds", false);
+    private final BooleanSetting gold = new BooleanSetting("Gold", false);
+
+    public BlockESP() {
+        super("BlockESP", Category.RENDER);
+        addSetting(diamond);
+        addSetting(netherite);
+        addSetting(emerald);
+        addSetting(gold);
+
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+            if (!enabled) return;
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.player == null || client.world == null) return;
+
+            MatrixStack matrices = context.matrixStack();
+            if (matrices == null) return;
+
+            Vec3d camPos = context.camera().getPos();
+            BlockPos playerPos = client.player.getBlockPos();
+            int radius = 16;
+
+            VertexConsumer consumer = context.consumers().getBuffer(RenderLayer.getLines());
+            Matrix4f matrix = matrices.peek().getPositionMatrix();
+
+            RenderSystem.disableDepthTest();
+            RenderSystem.enableBlend();
+
+            for (int x = -radius; x <= radius; x++) {
+                for (int y = -radius; y <= radius; y++) {
+                    for (int z = -radius; z <= radius; z++) {
+                        BlockPos pos = playerPos.add(x, y, z);
+                        Block block = client.world.getBlockState(pos).getBlock();
+
+                        int color = -1;
+                        if (block == Blocks.DIAMOND_ORE && diamond.value) color = 0xFF00FFFF;
+                        else if (block == Blocks.ANCIENT_DEBRIS && netherite.value) color = 0xFF8B4513;
+                        else if (block == Blocks.EMERALD_ORE && emerald.value) color = 0xFF00FF00;
+                        else if (block == Blocks.GOLD_ORE && gold.value) color = 0xFFFFFF00;
+
+                        if (color != -1) {
+                            drawBox(consumer, matrix, pos, camPos, color);
+                        }
+                    }
+                }
+            }
+
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+        });
+    }
+
+    private void drawBox(VertexConsumer consumer, Matrix4f matrix, BlockPos pos, Vec3d camPos, int color) {
+        double x1 = pos.getX() - camPos.x;
+        double y1 = pos.getY() - camPos.y;
+        double z1 = pos.getZ() - camPos.z;
+        double x2 = x1 + 1;
+        double y2 = y1 + 1;
+        double z2 = z1 + 1;
+
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int a = 255;
+
+        // 12 рёбер куба
+        line(consumer, matrix, x1, y1, z1, x2, y1, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z1, x2, y1, z2, r, g, b, a);
+        line(consumer, matrix, x2, y1, z2, x1, y1, z2, r, g, b, a);
+        line(consumer, matrix, x1, y1, z2, x1, y1, z1, r, g, b, a);
+
+        line(consumer, matrix, x1, y2, z1, x2, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y2, z1, x2, y2, z2, r, g, b, a);
+        line(consumer, matrix, x2, y2, z2, x1, y2, z2, r, g, b, a);
+        line(consumer, matrix, x1, y2, z2, x1, y2, z1, r, g, b, a);
+
+        line(consumer, matrix, x1, y1, z1, x1, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z1, x2, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z2, x2, y2, z2, r, g, b, a);
+        line(consumer, matrix, x1, y1, z2, x1, y2, z2, r, g, b, a);
+    }
+
+    private void line(VertexConsumer consumer, Matrix4f matrix,
+                      double x1, double y1, double z1,
+                      double x2, double y2, double z2,
+                      int r, int g, int b, int a) {
+        // Вершина завершается автоматически при следующем вызове vertex() —
+        // вызов .next() в 1.21+ не требуется.
+        consumer.vertex(matrix, (float) x1, (float) y1, (float) z1)
+                .color(r, g, b, a)
+                .normal(0, 1, 0);
+
+        consumer.vertex(matrix, (float) x2, (float) y2, (float) z2)
+                .color(r, g, b, a)
+                .normal(0, 1, 0);
+    }
+}
+"""
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
