@@ -1016,6 +1016,525 @@ public class BlockESP extends Module {
     }
 }
 """
+FILES["src/main/java/com/novaclient/gui/ClickGUI.java"] = """\
+package com.novaclient.gui;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.module.ModuleManager;
+import com.novaclient.module.modules.BlockESP;
+import com.novaclient.module.settings.BooleanSetting;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
+
+public class ClickGUI extends Screen {
+    private Category selectedCategory = Category.COMBAT;
+    private Module waitingKeyFor = null;
+
+    private static final int CAT_X = 40;
+    private static final int CAT_Y = 40;
+    private static final int CAT_W = 90;
+    private static final int CAT_H = 22;
+    private static final int CAT_GAP = 4;
+
+    private static final int MOD_X = 40;
+    private static final int MOD_Y = 76;
+    private static final int MOD_W = 220;
+    private static final int MOD_H = 22;
+    private static final int MOD_GAP = 2;
+
+    private static final int ORE_W = 50;
+    private static final int ORE_H = 18;
+    private static final int ORE_GAP = 4;
+
+    public ClickGUI() {
+        super(Text.literal("NovaClient"));
+    }
+
+    /**
+     * Полностью отключаем стандартный blur. Ничего не рисуем,
+     * чтобы Minecraft 1.21.4 не накладывал post-effect размытия.
+     */
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Пусто — никакого blur.
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        // 1. super.render вызывает наш пустой renderBackground + children.
+        //    Всё остальное рисуем ПОСЛЕ него, поверх всего.
+        super.render(context, mouseX, mouseY, delta);
+
+        context.drawTextWithShadow(this.textRenderer, "NovaClient", CAT_X, 20, 0xFF00AAFF);
+
+        // ---------- Категории ----------
+        int catX = CAT_X;
+        for (Category cat : Category.values()) {
+            boolean hovered = isHovered(mouseX, mouseY, catX, CAT_Y, CAT_W, CAT_H);
+            boolean selected = cat == selectedCategory;
+
+            int bg;
+            if (selected) bg = 0xFF00AAFF;
+            else if (hovered) bg = 0xFF3A3A3A;
+            else bg = 0xFF1E1E1E;
+
+            context.fill(catX, CAT_Y, catX + CAT_W, CAT_Y + CAT_H, bg);
+            context.drawBorder(catX, CAT_Y, CAT_W, CAT_H, selected ? 0xFF55CCFF : 0xFF444444);
+
+            int textW = this.textRenderer.getWidth(cat.name);
+            context.drawTextWithShadow(this.textRenderer, cat.name,
+                    catX + (CAT_W - textW) / 2, CAT_Y + 7,
+                    selected ? 0xFFFFFFFF : 0xFFCCCCCC);
+
+            catX += CAT_W + CAT_GAP;
+        }
+
+        // ---------- Модули ----------
+        List<Module> modules = ModuleManager.getByCategory(selectedCategory);
+        int modY = MOD_Y;
+        for (Module module : modules) {
+            boolean hovered = isHovered(mouseX, mouseY, MOD_X, modY, MOD_W, MOD_H);
+
+            int bg;
+            if (module.enabled) {
+                bg = hovered ? 0xFF007A33 : 0xFF006022;
+            } else {
+                bg = hovered ? 0xFF3A3A3A : 0xFF1E1E1E;
+            }
+            context.fill(MOD_X, modY, MOD_X + MOD_W, modY + MOD_H, bg);
+            context.drawBorder(MOD_X, modY, MOD_W, MOD_H,
+                    module.enabled ? 0xFF44FF66 : 0xFF444444);
+
+            context.drawTextWithShadow(this.textRenderer, module.name,
+                    MOD_X + 6, modY + 7, 0xFFFFFFFF);
+
+            String status = module.enabled ? "[ON]" : "[OFF]";
+            int statusColor = module.enabled ? 0xFF44FF66 : 0xFF888888;
+            int statusW = this.textRenderer.getWidth(status);
+            context.drawTextWithShadow(this.textRenderer, status,
+                    MOD_X + MOD_W - statusW - 6, modY + 7, statusColor);
+
+            String keyName;
+            if (module.key == -1) keyName = "NONE";
+            else keyName = InputUtil.fromKeyCode(module.key, 0).getLocalizedText().getString();
+
+            String keyDisplay = "[" + keyName + "]";
+            int keyW = this.textRenderer.getWidth(keyDisplay);
+            context.drawTextWithShadow(this.textRenderer, keyDisplay,
+                    MOD_X + MOD_W - statusW - keyW - 12, modY + 7, 0xFFAA88FF);
+
+            modY += MOD_H + MOD_GAP;
+
+            // ---------- Под-кнопки выбора руд для BlockESP ----------
+            if (module instanceof BlockESP blockEsp) {
+                int bx = MOD_X;
+                for (var setting : blockEsp.settings) {
+                    if (setting instanceof BooleanSetting bs) {
+                        boolean sHovered = isHovered(mouseX, mouseY, bx, modY, ORE_W, ORE_H);
+                        int sBg;
+                        if (bs.value) {
+                            sBg = getOreColor(bs.name, sHovered);
+                        } else {
+                            sBg = sHovered ? 0xFF3A3A3A : 0xFF1A1A1A;
+                        }
+                        context.fill(bx, modY, bx + ORE_W, modY + ORE_H, sBg);
+                        context.drawBorder(bx, modY, ORE_W, ORE_H,
+                                bs.value ? 0xFFFFFFFF : 0xFF444444);
+
+                        String shortName = shortOreName(bs.name);
+                        int tw = this.textRenderer.getWidth(shortName);
+                        context.drawTextWithShadow(this.textRenderer, shortName,
+                                bx + (ORE_W - tw) / 2, modY + 5, 0xFFFFFFFF);
+
+                        bx += ORE_W + ORE_GAP;
+                    }
+                }
+                modY += ORE_H + MOD_GAP;
+            }
+        }
+
+        // ---------- Индикатор захвата клавиши ----------
+        if (waitingKeyFor != null) {
+            String msg = "Press key for " + waitingKeyFor.name + "... (ESC = clear)";
+            int w = this.textRenderer.getWidth(msg);
+            context.fill(this.width / 2 - w / 2 - 10, this.height - 44,
+                    this.width / 2 + w / 2 + 10, this.height - 20, 0xFF000000);
+            context.drawTextWithShadow(this.textRenderer, msg,
+                    this.width / 2 - w / 2, this.height - 36, 0xFFFFAA00);
+        }
+    }
+
+    private int getOreColor(String name, boolean hovered) {
+        return switch (name) {
+            case "Diamonds" -> hovered ? 0xFF00FFFF : 0xFF0099AA;
+            case "Netherite" -> hovered ? 0xFFCC6600 : 0xFF884400;
+            case "Emeralds" -> hovered ? 0xFF00FF00 : 0xFF009900;
+            case "Gold" -> hovered ? 0xFFFFFF00 : 0xFFAAAA00;
+            default -> hovered ? 0xFF007A33 : 0xFF006022;
+        };
+    }
+
+    private String shortOreName(String name) {
+        return switch (name) {
+            case "Diamonds" -> "Diam";
+            case "Netherite" -> "Neth";
+            case "Emeralds" -> "Emer";
+            case "Gold" -> "Gold";
+            default -> name;
+        };
+    }
+
+    private boolean isHovered(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // Категории
+        int catX = CAT_X;
+        for (Category cat : Category.values()) {
+            if (isHovered(mouseX, mouseY, catX, CAT_Y, CAT_W, CAT_H)) {
+                selectedCategory = cat;
+                return true;
+            }
+            catX += CAT_W + CAT_GAP;
+        }
+
+        // Модули
+        List<Module> modules = ModuleManager.getByCategory(selectedCategory);
+        int modY = MOD_Y;
+        for (Module module : modules) {
+            if (isHovered(mouseX, mouseY, MOD_X, modY, MOD_W, MOD_H)) {
+                if (button == 0) {
+                    module.toggle();
+                } else if (button == 1) {
+                    waitingKeyFor = module;
+                }
+                return true;
+            }
+            modY += MOD_H + MOD_GAP;
+
+            // Под-кнопки BlockESP
+            if (module instanceof BlockESP blockEsp) {
+                int bx = MOD_X;
+                for (var setting : blockEsp.settings) {
+                    if (setting instanceof BooleanSetting bs) {
+                        if (isHovered(mouseX, mouseY, bx, modY, ORE_W, ORE_H)) {
+                            if (button == 0) {
+                                bs.toggle();
+                            }
+                            return true;
+                        }
+                        bx += ORE_W + ORE_GAP;
+                    }
+                }
+                modY += ORE_H + MOD_GAP;
+            }
+        }
+
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (waitingKeyFor != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                waitingKeyFor.key = -1;
+            } else {
+                waitingKeyFor.key = keyCode;
+            }
+            waitingKeyFor = null;
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            this.close();
+            return true;
+        }
+
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+}
+"""
+FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
+
+public class KillAura extends Module {
+    private static final double RANGE = 4.2;
+
+    public KillAura() {
+        super("KillAura", Category.COMBAT);
+        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+    }
+
+    private void onClientTick(MinecraftClient client) {
+        if (!enabled) return;
+        if (client.player == null || client.world == null || client.interactionManager == null) return;
+
+        Box box = client.player.getBoundingBox().expand(RANGE);
+        LivingEntity target = null;
+        double bestDistSq = RANGE * RANGE;
+
+        for (Entity e : client.world.getOtherEntities(client.player, box)) {
+            if (!(e instanceof LivingEntity living)) continue;
+            if (living == client.player) continue;
+            if (living instanceof ArmorStandEntity) continue;
+            if (living.isInvisible()) continue;
+            if (!(living instanceof HostileEntity || living instanceof PlayerEntity)) continue;
+            if (!living.isAlive()) continue;
+            if (living.getHealth() <= 0.0f) continue;
+
+            double distSq = living.squaredDistanceTo(client.player);
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                target = living;
+            }
+        }
+
+        if (target == null) return;
+
+        // Плавный поворот на цель
+        double dx = target.getX() - client.player.getX();
+        double dy = target.getEyeY() - client.player.getEyeY();
+        double dz = target.getZ() - client.player.getZ();
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
+
+        float curYaw = client.player.getYaw();
+        float curPitch = client.player.getPitch();
+        float yawDiff = MathHelper.wrapDegrees(targetYaw - curYaw);
+        float pitchDiff = targetPitch - curPitch;
+
+        client.player.setYaw(curYaw + yawDiff * 0.5f);
+        client.player.setPitch(MathHelper.clamp(curPitch + pitchDiff * 0.5f, -90.0f, 90.0f));
+
+        // Атака с проверкой кулдауна
+        if (client.player.getAttackCooldownProgress(0.5f) >= 1.0f) {
+            client.interactionManager.attackEntity(client.player, target);
+            client.player.swingHand(Hand.MAIN_HAND);
+        }
+    }
+}
+"""
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+public class AutoDodge extends Module {
+    private static final double RANGE = 3.5;
+    private static final int COOLDOWN_TICKS = 10;
+
+    private int cooldown = 0;
+
+    public AutoDodge() {
+        super("AutoDodge", Category.COMBAT);
+        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+    }
+
+    private void onClientTick(MinecraftClient client) {
+        if (!enabled) {
+            cooldown = 0;
+            return;
+        }
+        if (client.player == null || client.world == null) return;
+
+        if (cooldown > 0) {
+            cooldown--;
+            return;
+        }
+
+        if (!client.player.isOnGround()) return;
+
+        Box box = client.player.getBoundingBox().expand(RANGE);
+        Entity threat = null;
+        double bestDistSq = RANGE * RANGE;
+
+        for (Entity e : client.world.getOtherEntities(client.player, box)) {
+            if (e instanceof HostileEntity || e instanceof ProjectileEntity) {
+                double distSq = e.squaredDistanceTo(client.player);
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    threat = e;
+                }
+            }
+        }
+
+        if (threat == null) return;
+
+        Vec3d toThreat = threat.getPos().subtract(client.player.getPos());
+        toThreat = new Vec3d(toThreat.x, 0.0, toThreat.z);
+        if (toThreat.lengthSquared() < 0.001) return;
+        toThreat = toThreat.normalize();
+
+        // Перпендикулярный вектор — уходим вбок от угрозы
+        Vec3d perp = new Vec3d(-toThreat.z, 0.0, toThreat.x);
+
+        client.player.setVelocity(perp.x * 1.2, 0.25, perp.z * 1.2);
+        client.player.velocityModified = true;
+
+        cooldown = COOLDOWN_TICKS;
+    }
+}
+"""
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.module.settings.BooleanSetting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
+
+public class BlockESP extends Module {
+    private final BooleanSetting diamond = new BooleanSetting("Diamonds", true);
+    private final BooleanSetting netherite = new BooleanSetting("Netherite", false);
+    private final BooleanSetting emerald = new BooleanSetting("Emeralds", false);
+    private final BooleanSetting gold = new BooleanSetting("Gold", false);
+
+    public BlockESP() {
+        super("BlockESP", Category.RENDER);
+        addSetting(diamond);
+        addSetting(netherite);
+        addSetting(emerald);
+        addSetting(gold);
+
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+            if (!enabled) return;
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.player == null || client.world == null) return;
+
+            MatrixStack matrices = context.matrixStack();
+            if (matrices == null) return;
+
+            var consumers = context.consumers();
+            if (consumers == null) return;
+
+            Vec3d camPos = context.camera().getPos();
+            BlockPos playerPos = client.player.getBlockPos();
+            int radius = 16;
+
+            VertexConsumer consumer = consumers.getBuffer(RenderLayer.getLines());
+            Matrix4f matrix = matrices.peek().getPositionMatrix();
+
+            RenderSystem.disableDepthTest();
+            RenderSystem.enableBlend();
+
+            for (int x = -radius; x <= radius; x++) {
+                for (int y = -radius; y <= radius; y++) {
+                    for (int z = -radius; z <= radius; z++) {
+                        BlockPos pos = playerPos.add(x, y, z);
+                        Block block = client.world.getBlockState(pos).getBlock();
+
+                        int color = -1;
+                        if ((block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) && diamond.value) {
+                            color = 0xFF00FFFF;
+                        } else if (block == Blocks.ANCIENT_DEBRIS && netherite.value) {
+                            color = 0xFFCC6600;
+                        } else if ((block == Blocks.EMERALD_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE) && emerald.value) {
+                            color = 0xFF00FF00;
+                        } else if ((block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE) && gold.value) {
+                            color = 0xFFFFFF00;
+                        }
+
+                        if (color != -1) {
+                            drawBox(consumer, matrix, pos, camPos, color);
+                        }
+                    }
+                }
+            }
+
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+        });
+    }
+
+    private void drawBox(VertexConsumer consumer, Matrix4f matrix, BlockPos pos, Vec3d camPos, int color) {
+        double x1 = pos.getX() - camPos.x;
+        double y1 = pos.getY() - camPos.y;
+        double z1 = pos.getZ() - camPos.z;
+        double x2 = x1 + 1.0;
+        double y2 = y1 + 1.0;
+        double z2 = z1 + 1.0;
+
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int a = 255;
+
+        // Нижнее основание
+        line(consumer, matrix, x1, y1, z1, x2, y1, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z1, x2, y1, z2, r, g, b, a);
+        line(consumer, matrix, x2, y1, z2, x1, y1, z2, r, g, b, a);
+        line(consumer, matrix, x1, y1, z2, x1, y1, z1, r, g, b, a);
+
+        // Верхнее основание
+        line(consumer, matrix, x1, y2, z1, x2, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y2, z1, x2, y2, z2, r, g, b, a);
+        line(consumer, matrix, x2, y2, z2, x1, y2, z2, r, g, b, a);
+        line(consumer, matrix, x1, y2, z2, x1, y2, z1, r, g, b, a);
+
+        // Вертикальные рёбра
+        line(consumer, matrix, x1, y1, z1, x1, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z1, x2, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z2, x2, y2, z2, r, g, b, a);
+        line(consumer, matrix, x1, y1, z2, x1, y2, z2, r, g, b, a);
+    }
+
+    private void line(VertexConsumer consumer, Matrix4f matrix,
+                      double x1, double y1, double z1,
+                      double x2, double y2, double z2,
+                      int r, int g, int b, int a) {
+        // В 1.21+ .next() не нужен — вершина завершается автоматически.
+        consumer.vertex(matrix, (float) x1, (float) y1, (float) z1)
+                .color(r, g, b, a)
+                .normal(0.0f, 1.0f, 0.0f);
+        consumer.vertex(matrix, (float) x2, (float) y2, (float) z2)
+                .color(r, g, b, a)
+                .normal(0.0f, 1.0f, 0.0f);
+    }
+}
+"""
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
