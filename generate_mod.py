@@ -654,11 +654,272 @@ public class AutoTotem extends Module {
     }
 }
 """
-
 FILES["src/main/java/com/novaclient/module/modules/AutoEat.java"] = """\
 package com.novaclient.module.modules;
 
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.co
+import net.minecraft.component.DataComponentTypes;
+
+public class AutoEat extends Module {
+    public AutoEat() {
+        super("AutoEat", Category.PLAYER);
+    }
+
+    @Override
+    public void onTick(MinecraftClient client) {
+        if (client.player == null) return;
+
+        if (client.player.getHungerManager().getFoodLevel() > 14) {
+            client.options.useKey.setPressed(false);
+            return;
+        }
+
+        for (int i = 0; i < 9; i++) {
+            var stack = client.player.getInventory().getStack(i);
+            if (!stack.isEmpty() && stack.contains(DataComponentTypes.FOOD)) {
+                client.player.getInventory().selectedSlot = i;
+                client.options.useKey.setPressed(true);
+                return;
+            }
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        MinecraftClient.getInstance().options.useKey.setPressed(false);
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/ArmorAlert.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.ItemStack;
+import net.minecraft.text.Text;
+
+public class ArmorAlert extends Module {
+    public ArmorAlert() {
+        super("ArmorAlert", Category.RENDER);
+        HudRenderCallback.EVENT.register((context, tickCounter) -> {
+            if (!enabled) return;
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.player == null) return;
+
+            boolean low = false;
+            for (ItemStack stack : client.player.getArmorItems()) {
+                if (stack.isEmpty()) continue;
+                float durability = (stack.getMaxDamage() - stack.getDamage()) / (float) stack.getMaxDamage();
+                if (durability < 0.2f) {
+                    low = true;
+                    break;
+                }
+            }
+
+            if (low) {
+                int width = client.getWindow().getScaledWidth();
+                int height = client.getWindow().getScaledHeight();
+                String msg = "LOW ARMOR!";
+                int textWidth = client.textRenderer.getWidth(msg);
+                context.drawText(client.textRenderer, Text.literal(msg),
+                        (width - textWidth) / 2, height / 2 - 40, 0xFFFF0000, true);
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/AutoDodge.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+public class AutoDodge extends Module {
+    public AutoDodge() {
+        super("AutoDodge", Category.COMBAT);
+    }
+
+    @Override
+    public void onTick(MinecraftClient client) {
+        if (client.player == null || client.world == null) return;
+
+        Box box = client.player.getBoundingBox().expand(3.5);
+        Entity threat = null;
+
+        for (Entity e : client.world.getOtherEntities(client.player, box)) {
+            if (e instanceof HostileEntity || e instanceof ProjectileEntity) {
+                threat = e;
+                break;
+            }
+        }
+
+        if (threat != null) {
+            Vec3d away = client.player.getPos().subtract(threat.getPos()).normalize();
+            client.player.addVelocity(away.x * 1.2, 0.3, away.z * 1.2);
+        }
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/BlockESP.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.module.settings.BooleanSetting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
+
+public class BlockESP extends Module {
+    private final BooleanSetting diamond = new BooleanSetting("Diamonds", true);
+    private final BooleanSetting netherite = new BooleanSetting("Netherite", false);
+    private final BooleanSetting emerald = new BooleanSetting("Emeralds", false);
+    private final BooleanSetting gold = new BooleanSetting("Gold", false);
+
+    public BlockESP() {
+        super("BlockESP", Category.RENDER);
+        addSetting(diamond);
+        addSetting(netherite);
+        addSetting(emerald);
+        addSetting(gold);
+
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+            if (!enabled) return;
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.player == null || client.world == null) return;
+
+            MatrixStack matrices = context.matrixStack();
+            if (matrices == null) return;
+
+            Vec3d camPos = context.camera().getPos();
+            BlockPos playerPos = client.player.getBlockPos();
+            int radius = 16;
+
+            VertexConsumer consumer = context.consumers().getBuffer(RenderLayer.getLines());
+            Matrix4f matrix = matrices.peek().getPositionMatrix();
+
+            RenderSystem.disableDepthTest();
+            RenderSystem.enableBlend();
+
+            for (int x = -radius; x <= radius; x++) {
+                for (int y = -radius; y <= radius; y++) {
+                    for (int z = -radius; z <= radius; z++) {
+                        BlockPos pos = playerPos.add(x, y, z);
+                        Block block = client.world.getBlockState(pos).getBlock();
+
+                        int color = -1;
+                        if (block == Blocks.DIAMOND_ORE && diamond.value) color = 0xFF00FFFF;
+                        else if (block == Blocks.ANCIENT_DEBRIS && netherite.value) color = 0xFF8B4513;
+                        else if (block == Blocks.EMERALD_ORE && emerald.value) color = 0xFF00FF00;
+                        else if (block == Blocks.GOLD_ORE && gold.value) color = 0xFFFFFF00;
+
+                        if (color != -1) {
+                            drawBox(consumer, matrix, pos, camPos, color);
+                        }
+                    }
+                }
+            }
+
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+        });
+    }
+
+    private void drawBox(VertexConsumer consumer, Matrix4f matrix, BlockPos pos, Vec3d camPos, int color) {
+        double x1 = pos.getX() - camPos.x;
+        double y1 = pos.getY() - camPos.y;
+        double z1 = pos.getZ() - camPos.z;
+        double x2 = x1 + 1;
+        double y2 = y1 + 1;
+        double z2 = z1 + 1;
+
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int a = 255;
+
+        // 12 рёбер куба
+        line(consumer, matrix, x1, y1, z1, x2, y1, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z1, x2, y1, z2, r, g, b, a);
+        line(consumer, matrix, x2, y1, z2, x1, y1, z2, r, g, b, a);
+        line(consumer, matrix, x1, y1, z2, x1, y1, z1, r, g, b, a);
+
+        line(consumer, matrix, x1, y2, z1, x2, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y2, z1, x2, y2, z2, r, g, b, a);
+        line(consumer, matrix, x2, y2, z2, x1, y2, z2, r, g, b, a);
+        line(consumer, matrix, x1, y2, z2, x1, y2, z1, r, g, b, a);
+
+        line(consumer, matrix, x1, y1, z1, x1, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z1, x2, y2, z1, r, g, b, a);
+        line(consumer, matrix, x2, y1, z2, x2, y2, z2, r, g, b, a);
+        line(consumer, matrix, x1, y1, z2, x1, y2, z2, r, g, b, a);
+    }
+
+    private void line(VertexConsumer consumer, Matrix4f matrix,
+                      double x1, double y1, double z1,
+                      double x2, double y2, double z2,
+                      int r, int g, int b, int a) {
+        consumer.vertex(matrix, (float) x1, (float) y1, (float) z1)
+                .color(r, g, b, a).normal(0, 1, 0).next();
+        consumer.vertex(matrix, (float) x2, (float) y2, (float) z2)
+                .color(r, g, b, a).normal(0, 1, 0).next();
+    }
+}
+"""
+
+# ------------------------------------------------------------------
+# Создание файлов на диск
+# ------------------------------------------------------------------
+def create_file(rel_path: str, content: str):
+    path = ROOT / rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    print(f"  [OK] {rel_path}")
+
+
+def main():
+    if ROOT.exists():
+        print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
+    else:
+        print(f"📁 Создаю папку {ROOT}")
+        ROOT.mkdir(parents=True, exist_ok=True)
+
+    for rel_path, content in FILES.items():
+        create_file(rel_path, content)
+
+    print()
+    print(f"✅ Проект NovaClient создан в {ROOT}")
+    print()
+    print("Следующие шаги:")
+    print(f"  cd {ROOT}")
+    print("  gradle build")
+    print()
+    print("Или (при наличии Gradle Wrapper):")
+    print(f"  cd {ROOT}")
+    print("  gradlew build")
+
+
+if __name__ == "__main__":
+    main()
+
