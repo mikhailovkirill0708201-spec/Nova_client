@@ -1616,7 +1616,8 @@ public class KillAura extends Module {
     }
 }
 """
-FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+FILES["src/main/java/com/novaclient/module/modules/AutoDodge.java"] = """\
+
 package com.novaclient.module.modules;
 
 import com.novaclient.module.Category;
@@ -1697,6 +1698,7 @@ FILES["src/main/java/com/novaclient/module/modules/BlockESP.java"] = """\
 
 
 package com.novaclient.module.modules;
+import net.minecraft.client.render.BuiltBuffer;
 
 
 import com.mojang.blaze3d.systems.RenderSystem;
