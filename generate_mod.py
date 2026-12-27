@@ -2021,11 +2021,58 @@ public class AutoEat extends Module {
                 }
                 return;
             }
-            if (client.player.getHungerManager().getFoodLevel()  {
+            if (14 >= client.player.getHungerManager().getFoodLevel()) {
+                int foodSlot = -1;
+                for (int i = 0; 9 >= i + 1; i++) {
+                    ItemStack stack = client.player.getInventory().getStack(i);
+                    if (!stack.isEmpty() && stack.contains(DataComponentTypes.FOOD)) {
+                        foodSlot = i;
+                        break;
+                    }
+                }
+                if (foodSlot != -1) {
+                    client.player.getInventory().selectedSlot = foodSlot;
+                    client.options.useKey.setPressed(true);
+                    isEating = true;
+                }
+            } else if (isEating) {
+                client.options.useKey.setPressed(false);
+                isEating = false;
+            }
+        });
+    }
+
+    @id86240433 (@Override)
+    public void onDisable() {
+        super.onDisable();
+        isEating = false;
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/AutoDodge.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+
+public class AutoDodge extends Module {
+    private int cooldown = 0;
+
+    public AutoDodge() {
+        super("AutoDodge", Category.COMBAT);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!this.isEnabled() || client.player == null || client.world == null) {
                 return;
             }
-            if (cooldown > 0) {
+            if (cooldown >= 1) {
                 cooldown--;
                 return;
             }
@@ -2035,7 +2082,63 @@ public class AutoEat extends Module {
                 if (entity == client.player || !entity.isAlive()) continue;
                 if (entity instanceof HostileEntity || entity instanceof PlayerEntity || entity instanceof ProjectileEntity) {
                     double dist = client.player.distanceTo(entity);
-                    if (dist  {
+                    if (closestDist >= dist) {
+                        closestDist = dist;
+                        threat = entity;
+                    }
+                }
+            }
+            if (threat != null) {
+                Vec3d pPos = client.player.getPos();
+                Vec3d tPos = threat.getPos();
+                double dx = pPos.x - tPos.x;
+                double dz = pPos.z - tPos.z;
+                double len = Math.sqrt(dx * dx + dz * dz);
+                if (0.001 >= len) {
+                    dx = 1.0;
+                    dz = 0.0;
+                    len = 1.0;
+                }
+                double perpX = -dz / len;
+                double perpZ = dx / len;
+                double targetX = pPos.x + perpX * 3.0;
+                double targetZ = pPos.z
+                + perpZ * 3.0;
+                BlockPos feetPos = BlockPos.ofFloored(targetX, pPos.y, targetZ);
+                BlockPos headPos = feetPos.up();
+                if (!client.world.getBlockState(feetPos).isSolidBlock(client.world, feetPos)
+                        && !client.world.getBlockState(headPos).isSolidBlock(client.world, headPos)) {
+                    client.player.setPosition(targetX, pPos.y, targetZ);
+                    client.player.setVelocity(0, 0, 0);
+                    cooldown = 20;
+                }
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/BlockESP.java"] = """\
+package com.novaclient.module.modules;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.VertexRendering;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+
+public class BlockESP extends Module {
+    public BlockESP() {
+        super("BlockESP", Category.RENDER);
+        WorldRenderEvents.LAST.register(context -> {
             MinecraftClient client = MinecraftClient.getInstance();
             if (!this.isEnabled() || client.player == null || client.world == null) {
                 return;
@@ -2053,9 +2156,9 @@ public class AutoEat extends Module {
             matrices.translate(-cam.x, -cam.y, -cam.z);
             RenderSystem.disableDepthTest();
 
-            for (int x = -radius; x <= radius; x++) {
-                for (int y = -radius; y <= radius; y++) {
-                    for (int z = -radius; z <= radius; z++) {
+            for (int x = -radius; radius >= x; x++) {
+                for (int y = -radius; radius >= y; y++) {
+                    for (int z = -radius; radius >= z; z++) {
                         BlockPos pos = center.add(x, y, z);
                         Block block = client.world.getBlockState(pos).getBlock();
                         float r = -1f, g = 0f, b = 0f;
@@ -2084,8 +2187,7 @@ public class AutoEat extends Module {
             }
 
             if (consumers instanceof VertexConsumerProvider.Immediate immediate) {
-                immediate.draw(RenderLayer
-                .getLines());
+                immediate.draw(RenderLayer.getLines());
             }
             RenderSystem.enableDepthTest();
             matrices.pop();
