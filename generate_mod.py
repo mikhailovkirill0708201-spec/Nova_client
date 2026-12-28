@@ -295,6 +295,8 @@ public class ModuleManager {
         MODULES.add(new AimBot());
         MODULES.add(new TriggerBot());
         MODULES.add(new Fullbright());
+        MODULES.add(new AntiAFK());
+        MODULES.add(new PlayerESP());
     }
 
     public void onTick() {
@@ -2463,7 +2465,68 @@ public class BlockESP extends Module {
     }
 }
 """
+FILES["src/main/java/com/novaclient/module/modules/AntiAFK.java"] = """\
+package com.novaclient.module.modules;
 
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.Hand;
+
+public class AntiAFK extends Module {
+    private int timer = 0;
+
+    public AntiAFK() {
+        super("AntiAFK", Category.PLAYER);
+    }
+
+    public void onTick(MinecraftClient client) {
+        if (client.player == null || client.world == null) return;
+        timer++;
+        if (timer >= 100) {
+            timer = 0;
+            if (client.player.isOnGround()) {
+                client.player.jump();
+            }
+            client.player.swingHand(Hand.MAIN_HAND);
+            client.player.setYaw(client.player.getYaw() + 15.0f);
+        }
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/PlayerESP.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.player.PlayerEntity;
+
+public class PlayerESP extends Module {
+    public PlayerESP() {
+        super("PlayerESP", Category.RENDER);
+    }
+
+    public void onTick(MinecraftClient client) {
+        if (client.player == null || client.world == null) return;
+        for (PlayerEntity p : client.world.getPlayers()) {
+            if (p != client.player) {
+                p.setGlowing(true);
+            }
+        }
+    }
+
+    public void onDisable() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.world != null) {
+            for (PlayerEntity p : client.world.getPlayers()) {
+                p.setGlowing(false);
+            }
+        }
+    }
+}
+"""
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
