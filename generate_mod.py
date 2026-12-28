@@ -2388,8 +2388,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
-impo
-rt net.minecraft.text.Text;
+import net.minecraft.text.text;
 import org.lwjgl.glfw.GLFW;
 import java.util.HashMap;
 import java.util.Map;
