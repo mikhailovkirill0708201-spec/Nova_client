@@ -2545,7 +2545,51 @@ public class ModuleManager {
     }
 }
 """
+FILES["src/main/java/com/novaclient/setting/NumberSetting.java"] = """\
+package com.novaclient.setting;
 
+public class NumberSetting {
+    private final String name;
+    private final double min;
+    private final double max;
+    private double value;
+    private final double increment;
+
+    public NumberSetting(String name, double min, double max, double defaultValue, double increment) {
+        this.name = name;
+        this.min = min;
+        this.max = max;
+        this.value = defaultValue;
+        this.increment = increment;
+    }
+
+    public String getName() { return name; }
+    public double getMin() { return min; }
+    public double getMax() { return max; }
+    public double getValue() { return value; }
+    public double getIncrement() { return increment; }
+    public void setValue(double value) { this.value = Math.max(min, Math.min(max, value)); }
+}
+"""
+
+FILES["src/main/java/com/novaclient/setting/BooleanSetting.java"] = """\
+package com.novaclient.setting;
+
+public class BooleanSetting {
+    private final String name;
+    private boolean value;
+
+    public BooleanSetting(String name, boolean defaultValue) {
+        this.name = name;
+        this.value = defaultValue;
+    }
+
+    public String getName() { return name; }
+    public boolean getValue() { return value; }
+    public void setValue(boolean value) { this.value = value; }
+    public void toggle() { this.value = !this.value; }
+}
+"""
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
