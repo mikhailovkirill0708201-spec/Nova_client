@@ -2293,8 +2293,7 @@ public class AimBot extends Module {
                 }
             }
             if (target != null) {
-                Vec3d eyes = client.player.g
-                etEyePos();
+                Vec3d eyes = client.player.getEyePos();
                 Vec3d aim = target.getPos().add(0, target.getHeight() * 0.75, 0);
                 double dx = aim.x - eyes.x;
                 double dy = aim.y - eyes.y;
