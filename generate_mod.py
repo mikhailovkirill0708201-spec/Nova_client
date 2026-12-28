@@ -2431,12 +2431,61 @@ public class Fullbright extends Module {
     public Fullbright() {
         super("Fullbright", Category.RENDER);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null) {
-                return;
-            }
+            if (client.player == null) return;
             if (this.enabled) {
-            ModuleManager.java"] = """
+                client.player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, 400, 0, false, false, false));
+            } else if (client.player.hasStatusEffect(StatusEffects.NIGHT_VISION)) {
+                StatusEffectInstance effect = client.player.getStatusEffect(StatusEffects.NIGHT_VISION);
+                if (effect != null && !effect.shouldShowIcon()) client.player.removeStatusEffect(StatusEffects.NIGHT_VISION);
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/BlockESP.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.debug.DebugRenderer;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+
+public class BlockESP extends Module {
+    public BlockESP() {
+        super("BlockESP", Category.RENDER);
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (!this.enabled || client.player == null || client.world == null || context.matrixStack() == null || context.consumers() == null) return;
+            BlockPos center = client.player.getBlockPos();
+            int radius = 14;
+            for (int x = -radius; radius >= x; x++) {
+                for (int y = -radius; radius >= y; y++) {
+                    for (int z = -radius; radius >= z; z++) {
+                        BlockPos pos = center.add(x, y, z);
+                        Block block = client.world.getBlockState(pos).getBlock();
+                        float r = -1f, g = 0f, b = 0f;
+                        if (block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) { r = 0.0f; g = 1.0f; b = 1.0f; }
+                        else if (block == Blocks.ANCIENT_DEBRIS) { r = 1.0f; g = 0.2f; b = 0.0f; }
+                        else if (block == Blocks.EMERALD_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE) { r = 0.0f; g = 1.0f; b = 0.2f; }
+                        else if (block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE) { r = 1.0f; g = 0.85f; b = 0.0f; }
+                        if (r >= 0f) DebugRenderer.drawBox(context.matrixStack(), context.consumers(), new Box(pos), r, g, b, 0.35f);
+                    }
+                }
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/ModuleManager.java"] = """\
 package com.novaclient.module;
+
 import com.novaclient.module.modules.*;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.text.Text;
@@ -2445,56 +2494,56 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 public class ModuleManager {
-public static final List MODULES = new ArrayList<>();
-private static final Map WAS_PRESSED = new HashMap<>();
-private static boolean bindListenerRegistered = false;
-public static void init() {
-MODULES.clear();
-MODULES.add(new Flight());
-MODULES.add(new Speed());
-MODULES.add(new Jesus());
-MODULES.add(new KillAura());
-MODULES.add(new AimBot());
-MODULES.add(new TriggerBot());
-MODULES.add(new AutoDodge());
-MODULES.add(new AutoTotem());
-MODULES.add(new AutoEat());
-MODULES.add(new Fullbright());
-MODULES.add(new BlockESP());
-if (!bindListenerRegistered) {
-bindListenerRegistered = true;
-ClientTickEvents.END_CLIENT_TICK.register(client -> {
-if (client.player == null || client.currentScreen != null || client.getWindow() == null) {
-return;
-}
-long handle = client.getWindow().getHandle();
-for (Object obj : MODULES) {
-Module m = (Module) obj;
-int key = m.getKey();
-if (key >= 32) {
-boolean pressed = GLFW.glfwGetKey(handle, key) == GLFW.GLFW_PRESS;
-boolean prev = WAS_PRESSED.getOrDefault(m, false);
-if (pressed && !prev) {
-m.toggle();
-client.player.sendMessage(Text.literal("[NovaClient] " + m.getName() + ": " + (m.isEnabled() ? "ON" : "OFF")), true);
-}
-WAS_PRESSED.put(m, pressed);
-}
-}
-});
-}
-}
-public static List getModulesByCategory(Category category) {
-List list = new ArrayList<>();
-for (Object obj : MODULES) {
-Module m = (Module) obj;
-if (m.getCategory() == category) {
-list.add(m);
-}
-}
-return list;
-}
+    public static final List MODULES = new ArrayList<>();
+    private static final Map WAS_PRESSED = new HashMap<>();
+    private static boolean bindListenerRegistered = false;
+
+    public static void init() {
+        MODULES.clear();
+        MODULES.add(new Flight());
+        MODULES.add(new Speed());
+        MODULES.add(new Jesus());
+        MODULES.add(new KillAura());
+        MODULES.add(new AimBot());
+        MODULES.add(new TriggerBot());
+        MODULES.add(new AutoDodge());
+        MODULES.add(new AutoTotem());
+        MODULES.add(new AutoEat());
+        MODULES.add(new Fullbright());
+        MODULES.add(new BlockESP());
+
+        if (!bindListenerRegistered) {
+            bindListenerRegistered = true;
+            ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                if (client.player == null || client.currentScreen != null || client.getWindow() == null) return;
+                long handle = client.getWindow().getHandle();
+                for (Object obj : MODULES) {
+                    Module m = (Module) obj;
+                    int key = m.getKey();
+                    if (key >= 32) {
+                        boolean pressed = GLFW.glfwGetKey(handle, key) == GLFW.GLFW_PRESS;
+                        boolean prev = WAS_PRESSED.getOrDefault(m, false);
+                        if (pressed && !prev) {
+                            m.toggle();
+                            client.player.sendMessage(Text.literal("[NovaClient] " + m.getName() + ": " + (m.isEnabled() ? "ON" : "OFF")), true);
+                        }
+                        WAS_PRESSED.put(m, pressed);
+                    }
+                }
+            });
+        }
+    }
+
+    public static List getModulesByCategory(Category category) {
+        List list = new ArrayList<>();
+        for (Object obj : MODULES) {
+            Module m = (Module) obj;
+            if (m.getCategory() == category) list.add(m);
+        }
+        return list;
+    }
 }
 """
 
