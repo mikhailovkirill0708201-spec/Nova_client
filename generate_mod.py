@@ -2289,11 +2289,8 @@ public class AimBot extends Module {
             double dx = aim.x - eyes.x;
             double dy = aim.y - eyes.y;
             double dz = aim.z - eyes.z;
-            float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-            float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))));
             float step = (float) (double) speed.value;
-            client.player.setYaw(client.player.getYaw() + MathHe
-            lper.clamp(MathHelper.wrapDegrees(targetYaw - client.player.getYaw()), -step, step));
+            client.player.setYaw(client.player.getYaw() + MathHelper.clamp(MathHelper.wrapDegrees(targedYaw - client.player.getYaw()), -step, step));
             client.player.setPitch(MathHelper.clamp(client.player.getPitch() + MathHelper.clamp(MathHelper.wrapDegrees(targetPitch - client.player.getPitch()), -step, step), -90.0f, 90.0f));
         }
     }
