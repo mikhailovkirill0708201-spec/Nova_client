@@ -2195,6 +2195,309 @@ public class BlockESP extends Module {
     }
 }
 """
+FILES["src/main/java/com/novaclient/module/modules/KillAura.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.setting.BooleanSetting;
+import com.novaclient.setting.NumberSetting;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.util.Hand;
+
+public class KillAura extends Module {
+    private final NumberSetting range = new NumberSetting("Range", 3.0, 6.0, 4.2, 0.1);
+    private final NumberSetting delay = new NumberSetting("Delay", 0, 20, 12, 1);
+    private final BooleanSetting onlyCrits = new BooleanSetting("OnlyCrits", false);
+    private int timer = 0;
+
+    public KillAura() {
+        super("KillAura", Category.COMBAT);
+        addSetting(range);
+        addSetting(delay);
+        addSetting(onlyCrits);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!this.enabled || client.player == null || client.world == null || client.interactionManager == null) {
+                return;
+            }
+            if (timer >= 1) {
+                timer--;
+                return;
+            }
+            if (onlyCrits.getValue()) {
+                boolean isFalling = client.player.fallDistance >= 0.05f && !client.player.isOnGround() && !client.player.isTouchingWater();
+                if (!isFalling) {
+                    return;
+                }
+            }
+            Entity target = null;
+            double bestDist = range.getValue();
+            for (Entity e : client.world.getEntities()) {
+                if (e == client.player || !e.isAlive()) continue;
+                if (e instanceof LivingEntity && !(e instanceof ArmorStandEntity)) {
+                    double d = client.player.distanceTo(e);
+                    if (bestDist >= d) {
+                        bestDist = d;
+                        target = e;
+                    }
+                }
+            }
+            if (target != null) {
+                client.interactionManager.attackEntity(client.player, target);
+                client.player.swingHand(Hand.MAIN_HAND);
+                timer = (int) delay.getValue();
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/AimBot.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.setting.NumberSetting;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+public class AimBot extends Module {
+    private final NumberSetting range = new NumberSetting("Range", 3.0, 8.0, 4.5, 0.5);
+    private final NumberSetting speed = new NumberSetting("Speed", 1.0, 20.0, 8.0, 1.0);
+
+    public AimBot() {
+        super("AimBot", Category.COMBAT);
+        addSetting(range);
+        addSetting(speed);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!this.enabled || client.player == null || client.world == null) {
+                return;
+            }
+            Entity target = null;
+            double bestDist = range.getValue();
+            for (Entity e : client.world.getEntities()) {
+                if (e == client.player || !e.isAlive()) continue;
+                if (e instanceof LivingEntity && !(e instanceof ArmorStandEntity)) {
+                    double d = client.player.distanceTo(e);
+                    if (bestDist >= d) {
+                        bestDist = d;
+                        target = e;
+                    }
+                }
+            }
+            if (target != null) {
+                Vec3d eyes = client.player.g
+                etEyePos();
+                Vec3d aim = target.getPos().add(0, target.getHeight() * 0.75, 0);
+                double dx = aim.x - eyes.x;
+                double dy = aim.y - eyes.y;
+                double dz = aim.z - eyes.z;
+                double distXZ = Math.sqrt(dx * dx + dz * dz);
+                float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+                float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, distXZ)));
+                float step = (float) speed.getValue();
+                float yawDiff = MathHelper.wrapDegrees(targetYaw - client.player.getYaw());
+                float pitchDiff = MathHelper.wrapDegrees(targetPitch - client.player.getPitch());
+                client.player.setYaw(client.player.getYaw() + MathHelper.clamp(yawDiff, -step, step));
+                client.player.setPitch(MathHelper.clamp(client.player.getPitch() + MathHelper.clamp(pitchDiff, -step, step), -90.0f, 90.0f));
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/TriggerBot.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.EntityHitResult;
+
+public class TriggerBot extends Module {
+    public TriggerBot() {
+        super("TriggerBot", Category.COMBAT);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!this.enabled || client.player == null || client.world == null || client.interactionManager == null) {
+                return;
+            }
+            if (client.player.getAttackCooldownProgress(0.5f) >= 0.95f) {
+                if (client.crosshairTarget instanceof EntityHitResult hitResult) {
+                    Entity target = hitResult.getEntity();
+                    if (target instanceof LivingEntity && !(target instanceof ArmorStandEntity) && target.isAlive() && target != client.player) {
+                        client.interactionManager.attackEntity(client.player, target);
+                        client.player.swingHand(Hand.MAIN_HAND);
+                    }
+                }
+            }
+        });
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/AutoEat.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import com.novaclient.setting.BooleanSetting;
+import com.novaclient.setting.NumberSetting;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+
+public class AutoEat extends Module {
+    private final NumberSetting hunger = new NumberSetting("Hunger", 1, 19, 18, 1);
+    private final BooleanSetting onlyApples = new BooleanSetting("OnlyApples", false);
+    private final BooleanSetting infiniteGapple = new BooleanSetting("InfiniteApple", false);
+    private boolean isEating = false;
+
+    public AutoEat() {
+        super("AutoEat", Category.PLAYER);
+        addSetting(hunger);
+        addSetting(onlyApples);
+        addSetting(infiniteGapple);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.world == null || client.options == null) {
+                return;
+            }
+            if (!this.enabled) {
+                if (isEating) {
+                    client.options.useKey.setPressed(false);
+                    isEating = false;
+                }
+                return;
+            }
+            boolean needEat = infiniteGapple.getValue() || ((int) hunger.getValue() >= client.player.getHungerManager().getFoodLevel());
+            if (needEat) {
+                int foodSlot = -1;
+                for (int i = 0; 9 >= i + 1; i++) {
+                    ItemStack stack = client.player.getInventory().getStack(i);
+                    if (stack.isEmpty()) continue;
+                    if (onlyApples.getValue() || infiniteGapple.getValue()) {
+                        if (stack.isOf(Items.APPLE) || stack.isOf(Items.GOLDEN_APPLE) || stack.isOf(Items.ENCHANTED_GOLDEN_APPLE)) {
+                            foodSlot = i;
+                            break;
+                        }
+                    } else if (stack.contains(DataComponentTypes.FOOD)) {
+                        foodSlot = i;
+                        break;
+                    }
+                }
+                if (foodSlot != -1) {
+                    client.player.getInventory().selectedSlot = foodSlot;
+                    client.options.useKey.setPressed(true);
+                    isEating = true;
+                } else if (isEating) {
+                    client.options.useKey.setPressed(false);
+                    isEating = false;
+                }
+            } else if (isEating) {
+                client.options.useKey.setPressed(false);
+                isEating = false;
+            }
+        });
+    }
+
+    public void onDisable() {
+        super.onDisable();
+        isEating = false;
+    }
+}
+"""
+
+FILES["src/main/java/com/novaclient/module/modules/Fullbright.java"] = """\
+package com.novaclient.module.modules;
+
+import com.novaclient.module.Category;
+import com.novaclient.module.Module;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+
+public class Fullbright extends Module {
+    public Fullbright() {
+        super("Fullbright", Category.RENDER);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null) {
+                return;
+            }
+            if (this.enabled) {
+            ModuleManager.java"] = """
+package com.novaclient.module;
+import com.novaclient.module.modules.*;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+public class ModuleManager {
+public static final List MODULES = new ArrayList<>();
+private static final Map WAS_PRESSED = new HashMap<>();
+private static boolean bindListenerRegistered = false;
+public static void init() {
+MODULES.clear();
+MODULES.add(new Flight());
+MODULES.add(new Speed());
+MODULES.add(new Jesus());
+MODULES.add(new KillAura());
+MODULES.add(new AimBot());
+MODULES.add(new TriggerBot());
+MODULES.add(new AutoDodge());
+MODULES.add(new AutoTotem());
+MODULES.add(new AutoEat());
+MODULES.add(new Fullbright());
+MODULES.add(new BlockESP());
+if (!bindListenerRegistered) {
+bindListenerRegistered = true;
+ClientTickEvents.END_CLIENT_TICK.register(client -> {
+if (client.player == null || client.currentScreen != null || client.getWindow() == null) {
+return;
+}
+long handle = client.getWindow().getHandle();
+for (Object obj : MODULES) {
+Module m = (Module) obj;
+int key = m.getKey();
+if (key >= 32) {
+boolean pressed = GLFW.glfwGetKey(handle, key) == GLFW.GLFW_PRESS;
+boolean prev = WAS_PRESSED.getOrDefault(m, false);
+if (pressed && !prev) {
+m.toggle();
+client.player.sendMessage(Text.literal("[NovaClient] " + m.getName() + ": " + (m.isEnabled() ? "ON" : "OFF")), true);
+}
+WAS_PRESSED.put(m, pressed);
+}
+}
+});
+}
+}
+public static List getModulesByCategory(Category category) {
+List list = new ArrayList<>();
+for (Object obj : MODULES) {
+Module m = (Module) obj;
+if (m.getCategory() == category) {
+list.add(m);
+}
+}
+return list;
+}
+}
+"""
+
 def main():
     if ROOT.exists():
         print(f"⚠️  Папка {ROOT} уже существует. Файлы будут перезаписаны.")
