@@ -1951,56 +1951,6 @@ public class Jesus extends Module {
     }
 }
 """
-FILES["src/main/java/com/novaclient/module/ModuleManager.java"] = """\
-package com.novaclient.module;
-
-import com.novaclient.module.modules.*;
-import net.minecraft.client.MinecraftClient;
-
-import java.util.ArrayList;
-import java.util.List;
-
-public class ModuleManager {
-    public static final List<Module> MODULES = new ArrayList<>();
-
-    public void init() {
-        // Combat
-        MODULES.add(new KillAura());
-        MODULES.add(new AutoDodge());
-
-        // Movement
-        MODULES.add(new Flight());
-        MODULES.add(new Speed());
-        MODULES.add(new Spider());
-        MODULES.add(new Jesus());
-
-        // Player
-        MODULES.add(new AutoTotem());
-        MODULES.add(new AutoEat());
-
-        // Render
-        MODULES.add(new ArmorAlert());
-        MODULES.add(new BlockESP());
-    }
-
-    public void onTick() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        for (Module module : MODULES) {
-            if (module.enabled) {
-                module.onTick(client);
-            }
-        }
-    }
-
-    public static List<Module> getByCategory(Category category) {
-        List<Module> list = new ArrayList<>();
-        for (Module m : MODULES) {
-            if (m.category == category) list.add(m);
-        }
-        return list;
-    }
-}
-"""
 FILES["src/main/java/com/novaclient/module/modules/AutoEat.java"] = """\
 package com.novaclient.module.modules;
 
