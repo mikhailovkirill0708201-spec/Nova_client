@@ -2204,7 +2204,6 @@ package com.novaclient.module.modules;
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
 import com.novaclient.module.settings.BooleanSetting;
-import com.novaclient.module.settings.NumberSetting;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -2212,15 +2211,13 @@ import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.util.Hand;
 
 public class KillAura extends Module {
-    private final NumberSetting range = new NumberSetting("Range", 3.0, 6.0, 4.2, 0.1);
-    private final NumberSetting delay = new NumberSetting("Delay", 0, 20, 12, 1);
+    private final BooleanSetting fastHit = new BooleanSetting("FastHit", false);
     private final BooleanSetting onlyCrits = new BooleanSetting("OnlyCrits", false);
     private int timer = 0;
 
     public KillAura() {
         super("KillAura", Category.COMBAT);
-        addSetting(range);
-        addSetting(delay);
+        addSetting(fastHit);
         addSetting(onlyCrits);
     }
 
@@ -2232,7 +2229,7 @@ public class KillAura extends Module {
             if (!isFalling) return;
         }
         Entity target = null;
-        double bestDist = range.value;
+        double bestDist = 4.2;
         for (Entity e : client.world.getEntities()) {
             if (e == client.player || !e.isAlive()) continue;
             if (e instanceof LivingEntity && !(e instanceof ArmorStandEntity)) {
@@ -2243,7 +2240,7 @@ public class KillAura extends Module {
         if (target != null) {
             client.interactionManager.attackEntity(client.player, target);
             client.player.swingHand(Hand.MAIN_HAND);
-            timer = (int) (double) delay.value;
+            timer = fastHit.value ? 2 : 12;
         }
     }
 }
@@ -2254,7 +2251,7 @@ package com.novaclient.module.modules;
 
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
-import com.novaclient.module.settings.NumberSetting;
+import com.novaclient.module.settings.BooleanSetting;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -2263,19 +2260,17 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
 public class AimBot extends Module {
-    private final NumberSetting range = new NumberSetting("Range", 3.0, 8.0, 4.5, 0.5);
-    private final NumberSetting speed = new NumberSetting("Speed", 1.0, 20.0, 8.0, 1.0);
+    private final BooleanSetting fastAim = new BooleanSetting("FastAim", false);
 
     public AimBot() {
         super("AimBot", Category.COMBAT);
-        addSetting(range);
-        addSetting(speed);
+        addSetting(fastAim);
     }
 
     public void onTick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
         Entity target = null;
-        double bestDist = range.value;
+        double bestDist = 4.8;
         for (Entity e : client.world.getEntities()) {
             if (e == client.player || !e.isAlive()) continue;
             if (e instanceof LivingEntity && !(e instanceof ArmorStandEntity)) {
@@ -2289,13 +2284,16 @@ public class AimBot extends Module {
             double dx = aim.x - eyes.x;
             double dy = aim.y - eyes.y;
             double dz = aim.z - eyes.z;
-            float step = (float) (double) speed.value;
-            client.player.setYaw(client.player.getYaw() + MathHelper.clamp(MathHelper.wrapDegrees(targedYaw - client.player.getYaw()), -step, step));
+            float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))));
+            float step = fastAim.value ? 18.0f : 6.0f;
+            client.player.setYaw(client.player.getYaw() + MathHelper.clamp(MathHelper.wrapDegrees(targetYaw - client.player.getYaw()), -step, step));
             client.player.setPitch(MathHelper.clamp(client.player.getPitch() + MathHelper.clamp(MathHelper.wrapDegrees(targetPitch - client.player.getPitch()), -step, step), -90.0f, 90.0f));
         }
     }
 }
 """
+
 FILES["src/main/java/com/novaclient/module/modules/TriggerBot.java"] = """\
 package com.novaclient.module.modules;
 
@@ -2332,34 +2330,31 @@ package com.novaclient.module.modules;
 import com.novaclient.module.Category;
 import com.novaclient.module.Module;
 import com.novaclient.module.settings.BooleanSetting;
-import com.novaclient.module.settings.NumberSetting;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 
 public class AutoEat extends Module {
-    private final NumberSetting hunger = new NumberSetting("Hunger", 1, 19, 18, 1);
     private final BooleanSetting onlyApples = new BooleanSetting("OnlyApples", false);
-    private final BooleanSetting infiniteGapple = new BooleanSetting("InfiniteApple", false);
+    private final BooleanSetting infiniteApple = new BooleanSetting("InfiniteApple", false);
     private boolean isEating = false;
 
     public AutoEat() {
         super("AutoEat", Category.PLAYER);
-        addSetting(hunger);
         addSetting(onlyApples);
-        addSetting(infiniteGapple);
+        addSetting(infiniteApple);
     }
 
     public void onTick(MinecraftClient client) {
         if (client.player == null || client.world == null || client.options == null) return;
-        boolean needEat = infiniteGapple.value || ((int) (double) hunger.value >= client.player.getHungerManager().getFoodLevel());
+        boolean needEat = infiniteApple.value || (18 >= client.player.getHungerManager().getFoodLevel());
         if (needEat) {
             int foodSlot = -1;
             for (int i = 0; 9 >= i + 1; i++) {
                 ItemStack stack = client.player.getInventory().getStack(i);
                 if (stack.isEmpty()) continue;
-                if (onlyApples.value || infiniteGapple.value) {
+                if (onlyApples.value || infiniteApple.value) {
                     if (stack.isOf(Items.APPLE) || stack.isOf(Items.GOLDEN_APPLE) || stack.isOf(Items.ENCHANTED_GOLDEN_APPLE)) { foodSlot = i; break; }
                 } else if (stack.contains(DataComponentTypes.FOOD)) { foodSlot = i; break; }
             }
@@ -2375,7 +2370,6 @@ public class AutoEat extends Module {
     }
 }
 """
-
 FILES["src/main/java/com/novaclient/module/modules/Fullbright.java"] = """\
 package com.novaclient.module.modules;
 
@@ -2385,7 +2379,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.text.text;
+import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 import java.util.HashMap;
 import java.util.Map;
